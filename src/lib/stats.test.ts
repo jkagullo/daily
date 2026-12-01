@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, toDateKey } from "./date";
 import type { DaySummary } from "./db";
-import { buildCells, heatLevel, heatmapStart } from "./heatmap";
+import { buildCells, heatLevel, heatmapStart, heatThresholds } from "./heatmap";
 import { reminderMoment, shouldNudge } from "./schedule";
 import { startOfWeek, streak, weekComparison } from "./stats";
 
@@ -55,13 +55,26 @@ describe("weekComparison (weeks start Sunday)", () => {
 });
 
 describe("heatmap", () => {
-  it("maps completion to 0–4 levels", () => {
-    expect(heatLevel(undefined)).toBe(0);
-    expect(heatLevel({ date: "x", done: 0, total: 5 })).toBe(0);
-    expect(heatLevel({ date: "x", done: 1, total: 10 })).toBe(1);
-    expect(heatLevel({ date: "x", done: 2, total: 4 })).toBe(2);
-    expect(heatLevel({ date: "x", done: 3, total: 4 })).toBe(3);
-    expect(heatLevel({ date: "x", done: 4, total: 4 })).toBe(4);
+  it("scales levels to your own usual days", () => {
+    const days = [1, 2, 3, 4, 5, 6, 7, 8].map((done) => ({ date: "x", done, total: 10 }));
+    const t = heatThresholds(days);
+    expect(t).toEqual([2, 4, 6]);
+    expect(heatLevel(undefined, t)).toBe(0);
+    expect(heatLevel({ date: "x", done: 0, total: 5 }, t)).toBe(0);
+    expect(heatLevel({ date: "x", done: 1, total: 10 }, t)).toBe(1);
+    expect(heatLevel({ date: "x", done: 3, total: 10 }, t)).toBe(2);
+    expect(heatLevel({ date: "x", done: 5, total: 10 }, t)).toBe(3);
+    expect(heatLevel({ date: "x", done: 8, total: 10 }, t)).toBe(4);
+  });
+
+  it("never shows a fully completed day lighter than level 2", () => {
+    const t = heatThresholds([1, 2, 3, 4, 5, 6, 7, 8].map((done) => ({ date: "x", done, total: 10 })));
+    expect(heatLevel({ date: "x", done: 1, total: 1 }, t)).toBe(2);
+  });
+
+  it("falls back to the top shade when every day is the same", () => {
+    const days = [{ date: "x", done: 3, total: 5 }, { date: "y", done: 3, total: 4 }];
+    expect(heatLevel(days[0], heatThresholds(days))).toBe(4);
   });
 
   it("starts on a Sunday and ends in the week containing today", () => {
